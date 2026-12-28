@@ -4,11 +4,18 @@ import { useEffect, useState } from 'react';
 import { useRouter } from 'next/navigation';
 import { ALERT_TYPES } from '@/lib/data';
 import { fmt, fmt0, fmt1, fmtDist, fmtDuration, money0, money, thDate, n, isNum } from '@/lib/format';
-import { sBahtKm, sDashReading, sDist, sEff, sEff100, sKwh100, sPricePerKwh, sRangeGain, sSoc, sTotal } from '@/lib/calc';
+import { sBahtKm, sDashReading, sDist, sEff, sEff100, sKwh100, sPricePerKwh, sRangeGain, sSoc, sTotal, sVat, sPreVat, sRefund, vatMode, payLabel, pendingRefunds } from '@/lib/calc';
 import { imgMany } from '@/lib/storage';
 import Icon from './Icon';
 import { Modal } from './ui';
 import { useStore } from './store';
+
+/** ป้ายสั้นในแถวประวัติ: เงินที่ยังรอคืนจากบัตร */
+function refundTag(s) {
+  const r = sRefund(s);
+  if (!r || r.done) return null;
+  return `${r.overdue ? "⚠️ " : ""}รอคืน ${money(r.amount)}`;
+}
 
 export function SessionRow({ session: s, onClick }) {
   const dist = sDist(s);
@@ -19,6 +26,7 @@ export function SessionRow({ session: s, onClick }) {
     `${fmt1(n(s.kwh))} kWh`,
     dist !== null ? `${fmtDist(dist)} km` : null,
     eff !== null ? `${fmt(eff, 2)} km/kWh` : null,
+    refundTag(s),
   ].filter(Boolean).join(' · ');
 
   return (
@@ -223,8 +231,21 @@ export function SessionDetail({ session: s, onClose, onEdit }) {
           <Row k="ราคา / kWh ที่กรอก">{isNum(s.price) ? money(Number(s.price)) : '—'}</Row>
           {n(s.fee) ? <Row k={t('ค่าปรับ')}>{money(n(s.fee))}</Row> : null}
           {n(s.discount) ? <Row k={t('ส่วนลด')}>− {money(n(s.discount))}</Row> : null}
-          {n(s.vat) ? <Row k="VAT 7%">+ {money(n(s.vat))}</Row> : null}
+          {vatMode(s) !== 'none' ? (
+            <Row k={vatMode(s) === 'incl' ? t('VAT 7% (รวมในราคาแล้ว)') : t('VAT 7% (บวกเพิ่ม)')}>
+              {money(sVat(s))} · {t('ก่อน VAT')} {money(sPreVat(s))}
+            </Row>
+          ) : null}
           <Row k="ค่าใช้จ่ายรวม">{money(sTotal(s))}</Row>
+          {s.payMethod ? <Row k={t('วิธีชำระเงิน')}>{t(payLabel(s.payMethod))}</Row> : null}
+          {isNum(s.payHold) && sRefund(s) ? (
+            <Row k={t('เงินที่รอคืน')}>
+              {money(sRefund(s).amount)} · {sRefund(s).done
+                ? t('ได้รับคืนแล้ว')
+                : t('ภายใน {d}', { d: thDate(sRefund(s).due) }) + (sRefund(s).overdue ? ' ⚠️' : '')}
+              <span className="muted"> ({t('ตัดบัตรไว้ {v}', { v: money(Number(s.payHold)) })})</span>
+            </Row>
+          ) : null}
           <Row k="ราคาจริงต่อ kWh">
             {sPricePerKwh(s) !== null ? `${fmt(sPricePerKwh(s), 2)} ฿/kWh` : '—'}
           </Row>
@@ -263,5 +284,39 @@ export function SessionDetail({ session: s, onClose, onEdit }) {
         </div>
       ) : null}
     </Modal>
+  );
+}
+
+/**
+ * เงินที่สถานีตัดบัตรไว้เกินค่าชาร์จจริงและยังไม่ได้คืน
+ * เตือนไว้ให้เช็กยอดในบัตร ถ้าเลยกำหนดแล้วยังไม่คืน จะได้ติดต่อสถานีหรือธนาคาร
+ */
+export function RefundBanner({ sessions }) {
+  const { setEditingId, t } = useStore();
+  const router = useRouter();
+  const list = pendingRefunds(sessions);
+  if (!list.length) return null;
+  const sum = list.reduce((a, x) => a + x.r.amount, 0);
+  const late = list.filter((x) => x.r.overdue).length;
+  const first = list[0];
+  return (
+    <div className={`alert ${late ? 'danger' : ''}`.trim()}>
+      <Icon name={late ? 'alert' : 'clock'} />
+      <div style={{ flex: 1, minWidth: 0 }}>
+        <div className="t1">{t('เงินรอคืนจากบัตร {n} รายการ รวม {v}', { n: list.length, v: money(sum) })}</div>
+        <div className="t2">
+          {late
+            ? t('เลยกำหนดคืนแล้ว {n} รายการ — ลองเช็กยอดในบัตร หรือติดต่อสถานี', { n: late })
+            : t('รายการแรกครบกำหนด {d}{s}', {
+                d: thDate(first.r.due),
+                s: first.s.station ? ` · ${first.s.station}` : '',
+              })}
+        </div>
+      </div>
+      {/* เปิดรายการที่ครบกำหนดก่อน เพื่อติ๊ก "ได้รับเงินคืนแล้ว" */}
+      <button type="button" className="btn btn-sm" onClick={() => { setEditingId(first.s.id); router.push('/add'); }}>
+        <Icon name="check" />{t('ติ๊กว่าได้รับคืน')}
+      </button>
+    </div>
   );
 }

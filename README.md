@@ -34,7 +34,7 @@
 > - [supabase/migration-004-discount.sql](supabase/migration-004-discount.sql) — ช่อง **ส่วนลด** ในหน้าบันทึกการชาร์จ
 > - [supabase/migration-005-budgets.sql](supabase/migration-005-budgets.sql) — **งบประมาณแยกตามชนิด** ในหน้าแจ้งเตือน
 > - [supabase/migration-006-range.sql](supabase/migration-006-range.sql) — ช่อง **ระยะทางก่อน/หลังชาร์จ** ที่รถแสดง
-> - [supabase/migration-007-vat.sql](supabase/migration-007-vat.sql) — ช่อง **ภาษีมูลค่าเพิ่ม 7%** ในหน้าบันทึกการชาร์จ
+> - [supabase/migration-007-vat.sql](supabase/migration-007-vat.sql) — ช่อง **ภาษีมูลค่าเพิ่ม 7%** และ **วิธีชำระเงิน / เงินรอคืนจากบัตร** ในหน้าบันทึกการชาร์จ
 
 ## เริ่มใช้งาน
 

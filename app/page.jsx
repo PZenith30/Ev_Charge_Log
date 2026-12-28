@@ -6,12 +6,12 @@ import { useRouter } from 'next/navigation';
 import { useStore } from '@/components/store';
 import { Stat, EmptyState, Trend, TypePill } from '@/components/ui';
 import { BarChart, DonutChart, LineChart, Sparkline } from '@/components/Charts';
-import { AlertBanner, BudgetBanner, BudgetTypeBanner, IncompleteBanner, SessionDetail } from '@/components/SessionViews';
+import { AlertBanner, BudgetBanner, BudgetTypeBanner, IncompleteBanner, RefundBanner, SessionDetail } from '@/components/SessionViews';
 import CarPhoto from '@/components/CarPhoto';
 import Wordmark from '@/components/Wordmark';
 import Icon from '@/components/Icon';
 import {
-  groupStations, monthlyTotals, sDist, sEff, sKwh100, sPricePerKwh, sTotal, summarize,
+  groupStations, monthlyTotals, pendingRefunds, sDist, sEff, sKwh100, sPricePerKwh, sTotal, summarize,
 } from '@/lib/calc';
 import { isSessionComplete } from '@/lib/validate';
 import { comparisonLabel, pctChange } from '@/lib/period';
@@ -111,6 +111,7 @@ export default function DashboardPage() {
     period, activeCar, due, budget, budgetOver, setEditingId, incomplete, t
   } = useStore();
   const [detail, setDetail] = useState(null);
+  const refundsPending = pendingRefunds(sessions).length;
   const [grain, setGrain] = useState('day');
   // ชื่อสถานีที่กางรายละเอียดอยู่ (null = ไม่ได้กางอันไหน)
   const [openStation, setOpenStation] = useState(null);
@@ -199,9 +200,10 @@ export default function DashboardPage() {
       </div>
 
       {/* งานค้างขึ้นก่อนเรื่องอื่น เพราะเป็นสิ่งเดียวในนี้ที่ผู้ใช้ต้องลงมือทำต่อจริงๆ */}
-      {incomplete.length || overBudgetRows.length || budgetOver || activeDue.length ? (
+      {incomplete.length || refundsPending || overBudgetRows.length || budgetOver || activeDue.length ? (
         <div className="stack" style={{ marginBottom: 16 }}>
           <IncompleteBanner items={incomplete} />
+          <RefundBanner sessions={sessions} />
           {/* ชนิดที่เกินงบขึ้นก่อนงบรวม เพราะบอกได้ตรงกว่าว่าเงินบานที่ตรงไหน */}
           {overBudgetRows.map((r) => <BudgetTypeBanner key={r.key} row={r} />)}
           {budgetOver ? <BudgetBanner over budget={budgetOver.budget} avg={budgetOver.avg} /> : null}

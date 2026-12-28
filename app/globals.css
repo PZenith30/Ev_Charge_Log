@@ -521,6 +521,12 @@ select{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='ht
 .vat-toggle b{margin-left:auto;font-weight:600;color:var(--muted)}
 .vat-toggle.on{background:var(--accent-soft);border-color:transparent}
 .vat-toggle.on b{color:var(--accent-text)}
+/* ปุ่มเลือกหลายตัวที่ข้อความยาว (วิธีคิด VAT · วิธีชำระเงิน) — ขึ้นบรรทัดใหม่ได้บนจอแคบ */
+.seg-wrap{flex-wrap:wrap}
+.seg-wrap button{flex:1 1 auto;white-space:nowrap}
+/* แยกยอดแบบใบเสร็จ ก่อน VAT · VAT · รวมชำระ */
+.vat-line{margin-top:6px;gap:4px 18px}
+.vat-line b{margin-left:4px}
 /* บรรทัดสรุปวิธีคิดยอด — ให้เห็นว่าตัวเลขมาจากไหน */
 .calc-line{
   display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;
