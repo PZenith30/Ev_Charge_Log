@@ -13,8 +13,40 @@
 const ENDPOINT = 'https://nominatim.openstreetmap.org/search';
 const UA = 'EV-Charge-Log/1.0 (personal EV charging tracker)';
 
+const REVERSE = 'https://nominatim.openstreetmap.org/reverse';
+
+/** พิกัด → ชื่ออำเภอ/จังหวัด ใช้บอกว่าจุดแวะชาร์จที่แนะนำอยู่แถวไหน */
+async function reverse(lat, lng) {
+  const url = new URL(REVERSE);
+  url.searchParams.set('lat', String(lat));
+  url.searchParams.set('lon', String(lng));
+  url.searchParams.set('format', 'jsonv2');
+  url.searchParams.set('zoom', '10');            // ระดับอำเภอ
+  url.searchParams.set('accept-language', 'th');
+  try {
+    const res = await fetch(url, { headers: { 'User-Agent': UA, Accept: 'application/json' }, signal: AbortSignal.timeout(8000) });
+    if (!res.ok) return Response.json({ place: null, error: `HTTP ${res.status}` }, { status: 502 });
+    const a = (await res.json())?.address || {};
+    const district = a.county || a.city_district || a.district || a.town || a.city || a.municipality || null;
+    const province = a.state || a.province || null;
+    return Response.json(
+      { place: { district, province, name: [district, province].filter(Boolean).join(' ') || null } },
+      { headers: { 'Cache-Control': 'public, s-maxage=2592000, stale-while-revalidate=2592000' } }
+    );
+  } catch {
+    return Response.json({ place: null, error: 'เชื่อมต่อบริการค้นสถานที่ไม่ได้' }, { status: 504 });
+  }
+}
+
 export async function GET(request) {
-  const q = (new URL(request.url).searchParams.get('q') || '').trim();
+  const sp = new URL(request.url).searchParams;
+  const lat = Number(sp.get('lat'));
+  const lng = Number(sp.get('lng'));
+  if (sp.has('lat') && Number.isFinite(lat) && Number.isFinite(lng) && Math.abs(lat) <= 90 && Math.abs(lng) <= 180) {
+    // ปัดพิกัดให้หยาบ (~1 กม.) แคชได้ดีขึ้น และไม่ส่งพิกัดละเอียดออกไปโดยไม่จำเป็น
+    return reverse(Math.round(lat * 100) / 100, Math.round(lng * 100) / 100);
+  }
+  const q = (sp.get('q') || '').trim();
   if (q.length < 2) return Response.json({ places: [] });
 
   const url = new URL(ENDPOINT);

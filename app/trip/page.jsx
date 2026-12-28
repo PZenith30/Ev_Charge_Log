@@ -9,7 +9,8 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useStore } from '@/components/store';
 import { EmptyState, Field, Stat, useDismiss } from '@/components/ui';
 import Icon from '@/components/Icon';
-import { geocode, locateBest } from '@/lib/stations';
+import { geocode, locateBest, reverseGeocode } from '@/lib/stations';
+import { cumulative } from '@/lib/geo';
 import { batteryHealth } from '@/lib/battery';
 import { StatusPill, AppCheckButton } from '@/components/StationBits';
 import { SPEED_PROFILES, TRIP_DEFAULTS, historyConsumption, historyDcPrice, planTrip } from '@/lib/trip';
@@ -24,6 +25,9 @@ const hm = (min) => {
 };
 const ll = (p) => `${p.lat},${p.lng}`;
 const mapsPoint = (s) => `https://www.google.com/maps/search/?api=1&query=${s.lat},${s.lng}`;
+/** ค้นสถานีชาร์จรอบพิกัดใน Google Maps — ข้อมูลสถานีในไทยครบกว่า Open Charge Map มาก */
+const mapsSearchNear = (q) =>
+  `https://www.google.com/maps/search/${encodeURIComponent('สถานีชาร์จรถยนต์ไฟฟ้า')}/@${q.lat},${q.lng},12z`;
 
 /** ช่องค้นสถานที่ + รายการให้เลือก */
 function PlaceInput({ label, value, onPick, onLocate, t }) {
@@ -139,8 +143,50 @@ export default function TripPage() {
       chargeTo: Number(p.chargeTo) || 80,
       maxCharge: Math.max(Number(p.chargeTo) || 80, 90),
       carKW: Number(p.carKW) || 80,
+      // OCM มีสถานีในไทยไม่ครบ — ช่วงที่ไม่มีข้อมูลให้แนะนำ "หาสถานีแถวนี้" แทนการบอกว่าไปไม่ถึง
+      fillGaps: true,
     });
   }, [route, batt, cons, price, p]);
+
+  // พิกัดของแต่ละกิโลเมตรบนเส้นทาง — ใช้ระบุตำแหน่งจุดแวะที่ไม่มีข้อมูลสถานี
+  const pointAt = useMemo(() => {
+    if (!route?.path?.length) return () => null;
+    const acc = cumulative(route.path);
+    const scale = acc[acc.length - 1] > 0 ? route.distanceKm / acc[acc.length - 1] : 1;
+    return (km) => {
+      const j = acc.findIndex((a) => a * scale >= km);
+      const pt = route.path[j < 0 ? route.path.length - 1 : j];
+      return { lat: pt[0], lng: pt[1] };
+    };
+  }, [route]);
+
+  // ชื่ออำเภอ/จังหวัดของจุด "หาสถานีแถวนี้" — ถามทีละจุด ห่างกัน 1.1 วิ ตามนโยบาย Nominatim
+  const [towns, setTowns] = useState({});
+  const ghostKeys = (plan?.stops || []).filter((s) => s.station.virtual)
+    .map((s) => { const q = pointAt(s.km - 10); return q ? `${q.lat.toFixed(2)},${q.lng.toFixed(2)}` : null; })
+    .filter(Boolean);
+  const ghostSig = ghostKeys.join('|');
+  useEffect(() => {
+    let alive = true;
+    (async () => {
+      for (const k of ghostSig ? ghostSig.split('|') : []) {
+        if (!alive) return;
+        if (towns[k] !== undefined) continue;
+        const [la, ln] = k.split(',');
+        const name = await reverseGeocode(la, ln);
+        if (!alive) return;
+        setTowns((o) => ({ ...o, [k]: name }));
+        await new Promise((r) => setTimeout(r, 1100));
+      }
+    })();
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ghostSig]);
+  const ghostInfo = (s) => {
+    const q = pointAt(s.km - 10);
+    if (!q) return null;
+    return { ...q, town: towns[`${q.lat.toFixed(2)},${q.lng.toFixed(2)}`] || null };
+  };
 
   async function calc() {
     if (!from || !to) return toast('เลือกต้นทางและปลายทางจากรายการก่อน', true);
@@ -263,9 +309,19 @@ export default function TripPage() {
               detail={`${fmt0(plan.chargeKwh)} kWh × ${fmt(price)} ฿ · ทั้งทริปใช้ไฟ ~${fmt0(plan.tripKwh)} kWh`} />
           </div>
 
-          {route.stationsError || plan.virtual ? (
+          {route.stationsError || plan.stops.some((s) => s.station.virtual) ? (
             <div className="alert warn mt"><Icon name="alert" />
-              <div className="t2" style={{ marginTop: 0 }}>{route.stationsError || 'ไม่มีข้อมูลสถานี — แสดงเฉพาะช่วงกิโลเมตรที่ควรแวะ'}</div>
+              <div>
+                <div className="t1">
+                  {route.stationsError
+                    || `ข้อมูลสถานีจาก Open Charge Map ในไทยยังไม่ครบ — พบตามเส้นทางแค่ ${fmt0(route.stations?.length || 0)} แห่ง`}
+                </div>
+                <div className="t2">
+                  จุดที่ขึ้นว่า &quot;หาสถานีชาร์จแถว…&quot; คือช่วงที่ควรแวะ แต่ไม่มีข้อมูลสถานี
+                  กด &quot;ค้นสถานีแถวนี้&quot; เพื่อเปิด Google Maps หรือหาในแอปผู้ให้บริการ (PluZ, PEA VOLTA, EA Anywhere, EleXA)
+                  · ควรแวะก่อนถึงกิโลเมตรที่บอก ไม่ใช่เลยไป
+                </div>
+              </div>
             </div>
           ) : null}
 
@@ -300,14 +356,21 @@ export default function TripPage() {
                 {plan.stops.map((s, i) => {
                   const st = s.station;
                   const alts = st.virtual ? [] : altsOf(s);
+                  const gi = st.virtual ? ghostInfo(s) : null;
                   return (
                     <div className="station-row" key={i}>
-                      <span className="station-pin" style={{ background: 'var(--dc)' }}>{i + 1}</span>
+                      <span className="station-pin" style={{ background: st.virtual ? 'var(--warn)' : 'var(--dc)' }}>{i + 1}</span>
                       <div className="body">
-                        <div className="t1">{st.virtual ? `แวะชาร์จช่วงกิโลเมตรที่ ${fmt0(s.km - 20)}–${fmt0(s.km)}` : st.name}</div>
-                        {!st.virtual ? (
+                        <div className="t1">
+                          {st.virtual
+                            ? `หาสถานีชาร์จแถว${gi?.town ? ` ${gi.town}` : 'นี้'}`
+                            : st.name}
+                        </div>
+                        {st.virtual ? (
+                          <div className="t2">ช่วงกิโลเมตรที่ {fmt0(Math.max(0, s.km - 25))}–{fmt0(s.km)} · ไม่มีข้อมูลสถานีใน Open Charge Map</div>
+                        ) : (
                           <div className="t2">{[st.operator, st.address].filter(Boolean).join(' · ')}</div>
-                        ) : null}
+                        )}
                         {!st.virtual ? (
                           <div className="t3">
                             <StatusPill station={st} />
@@ -323,6 +386,7 @@ export default function TripPage() {
                         <div className="t3">
                           <span>วิ่งมา {fmt0(s.legKm)} km</span>
                           {!st.virtual && st.maxPowerKW ? <span>· ตู้สูงสุด {fmt0(st.maxPowerKW)} kW (รถรับได้ {fmt0(s.power)} kW)</span> : null}
+                          {st.virtual && !plan.virtual ? <span>· คิดเวลาชาร์จแบบตู้ {fmt0(s.power)} kW</span> : null}
                           {!st.virtual && st.off >= 0.5 ? <span>· ห่างถนน {fmt1(st.off)} km</span> : null}
                         </div>
                         {alts.length ? (
@@ -344,6 +408,10 @@ export default function TripPage() {
                             <AppCheckButton station={st} t={t} />
                             <a className="btn btn-sm" href={mapsPoint(st)} target="_blank" rel="noopener noreferrer"><Icon name="map-pin" />{t('แผนที่')}</a>
                           </>
+                        ) : gi ? (
+                          <a className="btn btn-sm" href={mapsSearchNear(gi)} target="_blank" rel="noopener noreferrer">
+                            <Icon name="search" />{t('ค้นสถานีแถวนี้')}
+                          </a>
                         ) : null}
                       </div>
                     </div>
