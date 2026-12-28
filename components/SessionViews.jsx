@@ -223,6 +223,7 @@ export function SessionDetail({ session: s, onClose, onEdit }) {
           <Row k="ราคา / kWh ที่กรอก">{isNum(s.price) ? money(Number(s.price)) : '—'}</Row>
           {n(s.fee) ? <Row k={t('ค่าปรับ')}>{money(n(s.fee))}</Row> : null}
           {n(s.discount) ? <Row k={t('ส่วนลด')}>− {money(n(s.discount))}</Row> : null}
+          {n(s.vat) ? <Row k="VAT 7%">+ {money(n(s.vat))}</Row> : null}
           <Row k="ค่าใช้จ่ายรวม">{money(sTotal(s))}</Row>
           <Row k="ราคาจริงต่อ kWh">
             {sPricePerKwh(s) !== null ? `${fmt(sPricePerKwh(s), 2)} ฿/kWh` : '—'}

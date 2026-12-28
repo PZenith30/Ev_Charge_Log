@@ -8,7 +8,7 @@ import { EmptyState, Field, TypeToggle } from '@/components/ui';
 import ImageUploader from '@/components/ImageUploader';
 import Icon from '@/components/Icon';
 import { fmt, fmt0, fmtDist, isNum, limitDecimals, money, n, nOrNull, splitDuration, todayISO } from '@/lib/format';
-import { lastOdo, sBahtKm, sDist, sEff, sEff100, sRangeGain, sSoc, sTotal } from '@/lib/calc';
+import { lastOdo, round2, sBahtKm, sBase, sDist, sEff, sEff100, sRangeGain, sSoc, sTotal, vatOf } from '@/lib/calc';
 import { fieldErrors, isSessionComplete, missingFields } from '@/lib/validate';
 import { DASH_DECIMALS, DASH_UNITS, DEFAULT_DASH_UNIT } from '@/lib/data';
 
@@ -16,7 +16,7 @@ const blank = () => ({
   carId: '', date: todayISO(), type: 'AC', station: '',
   durH: '', durM: '', durS: '',
   odoBefore: '', odoAfter: '', socBefore: '', socAfter: '', rangeBefore: '', rangeAfter: '', dashEff: '',
-  kwh: '', price: '', fee: '', discount: '', total: '', note: '', images: [],
+  kwh: '', price: '', fee: '', discount: '', vatOn: false, total: '', note: '', images: [],
 });
 
 export default function AddPage() {
@@ -62,7 +62,13 @@ export default function AddPage() {
         price: editing.price ?? '',
         fee: editing.fee ?? '',
         discount: editing.discount ?? '',
-        total: editing.total ?? '',
+        vatOn: n(editing.vat) > 0,
+        // ยอดที่บันทึกไว้ตรงกับยอดที่คำนวณได้ = ไม่ได้แก้ทับ จึงปล่อยว่างให้คำนวณสดต่อ
+        // (รายการเก่าเก็บยอดไว้แบบไม่ปัดเศษ เช่น 407.59940000000006 ถ้าใส่กลับลงช่องจะดูเหมือนแก้ทับเอง)
+        total: isNum(editing.total)
+          && Math.abs(Number(editing.total) - round2(sBase(editing) + n(editing.vat))) >= 0.005
+          ? String(round2(editing.total))
+          : '',
         note: editing.note || '',
         images: editing.images || [],
       });
@@ -130,14 +136,18 @@ export default function AddPage() {
   /* ---------------- ค่าที่คำนวณสด ---------------- */
   // ยอดที่คำนวณให้ — หนีบไม่ให้ติดลบเหมือนใน sTotal ส่วนลดเกินยอดแปลว่ากรอกผิด
   const energyCost = n(form.kwh) * n(form.price);
-  const autoTotal = Math.max(0, energyCost + n(form.fee) - n(form.discount));
+  const baseTotal = sBase(form);
+  // VAT 7% คิดจากยอดหลังหักส่วนลด (ค่าไฟ + ค่าปรับ − ส่วนลด) เหมือนใบเสร็จทั่วไป
+  const vat = form.vatOn ? vatOf(form) : 0;
+  const autoTotal = round2(baseTotal + vat);
   const draft = {
     type: form.type,
     kwh: nOrNull(form.kwh),
     price: nOrNull(form.price),
     fee: nOrNull(form.fee),
     discount: nOrNull(form.discount),
-    total: isNum(form.total) ? Number(form.total) : autoTotal,
+    vat: form.vatOn ? vat : null,
+    total: isNum(form.total) ? round2(form.total) : autoTotal,
     odoBefore: nOrNull(form.odoBefore),
     odoAfter: nOrNull(form.odoAfter),
     socBefore: nOrNull(form.socBefore),
@@ -199,7 +209,8 @@ export default function AddPage() {
       price: nOrNull(form.price),
       fee: nOrNull(form.fee),
       discount: nOrNull(form.discount),
-      total,
+      vat: form.vatOn ? vat : null,
+      total: round2(total),
       note: form.note.trim(),
       images: form.images,
     });
@@ -436,6 +447,15 @@ export default function AddPage() {
             <input type="number" min="0" step="any" inputMode="decimal" placeholder="0"
               value={form.discount} onChange={(e) => set('discount', e.target.value)} />
           </Field>
+          {/* VAT เป็นช่องติ๊ก ไม่ใช่ช่องพิมพ์ เพราะอัตราตายตัว 7% คำนวณจากยอดหลังหักส่วนลดให้เอง */}
+          <Field label={t('ภาษีมูลค่าเพิ่ม 7% (บาท)')} help={t('ติ๊กเมื่อราคาต่อ kWh ยังไม่รวม VAT')}>
+            {/* ห่อด้วย div เพราะ .field > label เป็นสไตล์ของหัวข้อช่อง */}
+            <div><label className={'vat-toggle' + (form.vatOn ? ' on' : '')}>
+              <input type="checkbox" checked={form.vatOn} onChange={(e) => set('vatOn', e.target.checked)} />
+              <span>{t('คิด VAT 7%')}</span>
+              <b>{form.vatOn ? money(vat) : '—'}</b>
+            </label></div>
+          </Field>
           <Field
             label={t('ค่าใช้จ่ายรวม (บาท)')}
             help={t('คำนวณอัตโนมัติ — แก้ทับได้ถ้ายอดจริงต่างจากนี้')}
@@ -462,9 +482,10 @@ export default function AddPage() {
             <span>{fmt(n(form.kwh), 2)} kWh × {fmt(n(form.price), 2)} = {money(energyCost)}</span>
             {n(form.fee) ? <span className="up">+ {t('ค่าปรับ')} {money(n(form.fee))}</span> : null}
             {n(form.discount) ? <span className="down">− {t('ส่วนลด')} {money(n(form.discount))}</span> : null}
+            {form.vatOn ? <span className="up">+ VAT 7% {money(vat)}</span> : null}
             <b>= {money(autoTotal)}</b>
-            {isNum(form.total) && Number(form.total) !== autoTotal ? (
-              <span className="warn">{t('แก้ยอดเองเป็น {v}', { v: money(Number(form.total)) })}</span>
+            {isNum(form.total) && round2(form.total) !== autoTotal ? (
+              <span className="warn">{t('แก้ยอดเองเป็น {v}', { v: money(round2(form.total)) })}</span>
             ) : null}
           </div>
         ) : null}

@@ -515,6 +515,12 @@ select{appearance:none;background-image:url("data:image/svg+xml,%3Csvg xmlns='ht
 .total-row{display:flex;gap:8px;align-items:center}
 .total-row input{flex:1;min-width:0}
 .total-row .btn{flex:none;white-space:nowrap}
+/* ช่องติ๊ก VAT — สูงเท่าช่องกรอกข้างๆ จะได้เรียงแถวเดียวกัน · ติ๊กแล้วเป็นสีเดียวกับยอดที่คำนวณ */
+.vat-toggle{display:flex;align-items:center;gap:9px;padding:9px 11px;border:1px solid var(--border-strong);border-radius:var(--r-sm);background:var(--surface);cursor:pointer;font-size:14.5px;min-height:42px}
+.vat-toggle input{width:18px;height:18px;margin:0;accent-color:var(--accent);flex:none}
+.vat-toggle b{margin-left:auto;font-weight:600;color:var(--muted)}
+.vat-toggle.on{background:var(--accent-soft);border-color:transparent}
+.vat-toggle.on b{color:var(--accent-text)}
 /* บรรทัดสรุปวิธีคิดยอด — ให้เห็นว่าตัวเลขมาจากไหน */
 .calc-line{
   display:flex;flex-wrap:wrap;align-items:center;gap:4px 10px;

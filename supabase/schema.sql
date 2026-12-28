@@ -45,6 +45,7 @@ create table if not exists public.charge_sessions (
   price         numeric,                    -- ราคา/kWh ที่กรอก
   fee           numeric,                    -- ค่าปรับ (ชื่อคอลัมน์คงเดิมจากรุ่นก่อนที่เรียกว่าค่าบริการเพิ่มเติม)
   discount      numeric,                    -- ส่วนลด
+  vat           numeric,                    -- ภาษีมูลค่าเพิ่ม 7% (บาท) · null = ไม่คิด VAT
   total         numeric,                    -- ค่าใช้จ่ายรวม
   dash_eff      numeric,                    -- อัตราสิ้นเปลืองหน้าปัด เก็บเป็น km/kWh เสมอ
   dash_eff_unit text default 'km/kWh',      -- หน่วยที่ผู้ใช้กรอก ใช้แสดงกลับ

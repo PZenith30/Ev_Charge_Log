@@ -5,7 +5,7 @@ import { useRouter } from 'next/navigation';
 import { Field, Modal, TypeToggle } from './ui';
 import { useStore } from './store';
 import { isNum, n, nOrNull, todayISO, fmt, fmtDist, money } from '@/lib/format';
-import { lastOdo, sBahtKm, sDist, sEff, sTotal } from '@/lib/calc';
+import { round2, lastOdo, sBahtKm, sDist, sEff, sTotal } from '@/lib/calc';
 import { fieldErrors, isSessionComplete, missingFields } from '@/lib/validate';
 
 export default function QuickAdd() {
@@ -97,7 +97,7 @@ export default function QuickAdd() {
       price: nOrNull(price),
       fee: 0,
       discount: 0,
-      total: sTotal(draft),
+      total: round2(sTotal(draft)),
       dashEff: null,
       note: '',
       images: [],
