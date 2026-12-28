@@ -16,3 +16,6 @@ alter table public.charge_sessions add column if not exists vat numeric;
 alter table public.charge_sessions add column if not exists pay_method text;
 alter table public.charge_sessions add column if not exists pay_hold numeric;
 alter table public.charge_sessions add column if not exists refund_done boolean not null default false;
+
+-- pre_vat     : ค่าชาร์จก่อน VAT ที่แก้ทับเอง (บาท) · null = คำนวณให้
+alter table public.charge_sessions add column if not exists pre_vat numeric;

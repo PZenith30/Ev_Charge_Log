@@ -47,6 +47,7 @@ create table if not exists public.charge_sessions (
   discount      numeric,                    -- ส่วนลด
   vat_mode      text,                       -- วิธีคิด VAT: null/none · incl (รวมในราคา) · excl (บวกเพิ่ม)
   vat           numeric,                    -- VAT ที่แก้ทับเอง (บาท) · null = คำนวณให้
+  pre_vat       numeric,                    -- ค่าชาร์จก่อน VAT ที่แก้ทับเอง (บาท) · null = คำนวณให้
   pay_method    text,                       -- วิธีชำระเงิน: qr · credit · debit · wallet
   pay_hold      numeric,                    -- ยอดที่สถานีตัดบัตรไว้ล่วงหน้า
   refund_done   boolean not null default false, -- ได้รับเงินส่วนต่างคืนแล้ว

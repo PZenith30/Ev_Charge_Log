@@ -16,7 +16,7 @@ const blank = () => ({
   carId: '', date: todayISO(), type: 'AC', station: '',
   durH: '', durM: '', durS: '',
   odoBefore: '', odoAfter: '', socBefore: '', socAfter: '', rangeBefore: '', rangeAfter: '', dashEff: '',
-  kwh: '', price: '', fee: '', discount: '', vatMode: 'none', vat: '', total: '', note: '', images: [],
+  kwh: '', price: '', fee: '', discount: '', vatMode: 'none', vat: '', preVat: '', total: '', note: '', images: [],
   payMethod: '', payHold: '', refundDone: false,
 });
 
@@ -65,6 +65,7 @@ export default function AddPage() {
         discount: editing.discount ?? '',
         vatMode: editing.vatMode || 'none',
         vat: editing.vat ?? '',
+        preVat: editing.preVat ?? '',
         payMethod: editing.payMethod || '',
         payHold: editing.payHold ?? '',
         refundDone: !!editing.refundDone,
@@ -143,7 +144,8 @@ export default function AddPage() {
   const energyCost = n(form.kwh) * n(form.price);
   // VAT คิดจากยอดหลังหักส่วนลด (ค่าไฟ + ค่าปรับ − ส่วนลด) · แก้ทับได้ถ้าใบเสร็จต่างจากนี้
   const vatOn = form.vatMode !== 'none';
-  const vatCalc = sVat({ ...form, vat: '' });   // ค่าที่จะใช้ถ้าไม่กรอก VAT เอง (แสดงเป็น placeholder)
+  const vatCalc = sVat({ ...form, vat: '' });           // ค่าที่จะใช้ถ้าไม่กรอก VAT เอง (placeholder)
+  const preVatCalc = sPreVat({ ...form, preVat: '' });  // ค่าก่อน VAT ถ้าไม่กรอกเอง
   const vat = sVat(form);
   const autoTotal = sAutoTotal(form);
   const preVat = sPreVat(form);
@@ -155,6 +157,7 @@ export default function AddPage() {
     discount: nOrNull(form.discount),
     vatMode: form.vatMode,
     vat: nOrNull(form.vat),
+    preVat: nOrNull(form.preVat),
     total: isNum(form.total) ? round2(form.total) : autoTotal,
     date: form.date,
     payMethod: form.payMethod,
@@ -226,6 +229,7 @@ export default function AddPage() {
       vatMode: form.vatMode,
       // เก็บเฉพาะ VAT ที่แก้ทับเอง ปล่อยว่าง = คำนวณใหม่ทุกครั้งที่แก้ราคาหรือพลังงาน
       vat: vatOn ? nOrNull(form.vat) : null,
+      preVat: vatOn ? nOrNull(form.preVat) : null,
       payMethod: form.payMethod,
       payHold: payInfo?.refundDays ? nOrNull(form.payHold) : null,
       refundDone: payInfo?.refundDays ? form.refundDone : false,
@@ -476,27 +480,48 @@ export default function AddPage() {
             </div>
           </Field>
           {vatOn ? (
-            <Field
-              label={t('VAT (บาท)')}
-              help={t('คำนวณให้อัตโนมัติ — แก้ได้ถ้าใบเสร็จต่างจากนี้')}
-              error={errFor('vat')}
-            >
-              <div className="total-row">
-                <input type="number" min="0" step="any" inputMode="decimal"
-                  placeholder={vatCalc.toFixed(2)}
-                  value={form.vat} onChange={(e) => set('vat', e.target.value)} />
-                {form.vat !== '' ? (
-                  <button type="button" className="btn btn-sm btn-ghost" onClick={() => set('vat', '')}>
-                    <Icon name="refresh" />{t('ใช้ค่าที่คำนวณ')}
-                  </button>
-                ) : null}
-              </div>
-            </Field>
+            // สองช่องนี้กว้างเต็มแถว ช่องละครึ่ง จะได้เห็นตัวเลขเต็มๆ (จอแคบเรียงลงมา)
+            <div className="vat-grid">
+              <Field
+                label={t('ค่าชาร์จก่อน VAT (บาท)')}
+                help={t('คำนวณให้อัตโนมัติ — แก้ให้ตรงกับแอปสถานีได้ แล้ว VAT กับยอดรวมจะคำนวณตาม')}
+                error={errFor('preVat')}
+              >
+                <div className="total-row">
+                  <input type="number" min="0" step="any" inputMode="decimal"
+                    placeholder={preVatCalc.toFixed(2)}
+                    value={form.preVat} onChange={(e) => set('preVat', e.target.value)} />
+                  {form.preVat !== '' ? (
+                    <button type="button" className="btn btn-sm btn-ghost" title={t('ใช้ค่าที่คำนวณ')}
+                      aria-label={t('ใช้ค่าที่คำนวณ')} onClick={() => set('preVat', '')}>
+                      <Icon name="refresh" />
+                    </button>
+                  ) : null}
+                </div>
+              </Field>
+              <Field
+                label={t('VAT 7% (บาท)')}
+                help={t('คำนวณให้อัตโนมัติ — แก้ได้ถ้าใบเสร็จต่างจากนี้')}
+                error={errFor('vat')}
+              >
+                <div className="total-row">
+                  <input type="number" min="0" step="any" inputMode="decimal"
+                    placeholder={vatCalc.toFixed(2)}
+                    value={form.vat} onChange={(e) => set('vat', e.target.value)} />
+                  {form.vat !== '' ? (
+                    <button type="button" className="btn btn-sm btn-ghost" title={t('ใช้ค่าที่คำนวณ')}
+                      aria-label={t('ใช้ค่าที่คำนวณ')} onClick={() => set('vat', '')}>
+                      <Icon name="refresh" />
+                    </button>
+                  ) : null}
+                </div>
+              </Field>
+            </div>
           ) : null}
           <Field
             label={t('ค่าใช้จ่ายรวม (บาท)')}
             help={vatOn
-              ? t('ยอดไม่ตรงกับแอปสถานี ให้กรอกยอดรวมชำระทับได้ แล้ว VAT จะแยกออกจากยอดนี้ให้')
+              ? t('= ก่อน VAT + VAT · กรอกยอดรวมชำระทับได้ แล้ว VAT จะแยกออกจากยอดนี้ให้')
               : t('คำนวณอัตโนมัติ — แก้ทับได้ถ้ายอดจริงต่างจากนี้')}
             error={errFor('total')}
             style={{ gridColumn: '1 / -1' }}
@@ -521,8 +546,9 @@ export default function AddPage() {
             <span>{fmt(n(form.kwh), 3)} kWh × {fmt(n(form.price), 2)} = {money(round2(energyCost))}</span>
             {n(form.fee) ? <span className="up">+ {t('ค่าปรับ')} {money(n(form.fee))}</span> : null}
             {n(form.discount) ? <span className="down">− {t('ส่วนลด')} {money(n(form.discount))}</span> : null}
-            {form.vatMode === 'excl' && !isNum(form.total) ? <span className="up">+ VAT 7% {money(vat)}</span> : null}
+            {form.vatMode === 'excl' && !isNum(form.total) && !isNum(form.preVat) ? <span className="up">+ VAT 7% {money(vat)}</span> : null}
             <b>= {money(autoTotal)}</b>
+            {isNum(form.preVat) && !isNum(form.total) ? <span className="warn">{t('แก้ก่อน VAT เป็น {v} + VAT {x}', { v: money(Number(form.preVat)), x: money(vat) })}</span> : null}
             {isNum(form.total) && round2(form.total) !== autoTotal ? (
               <span className="warn">{t('แก้ยอดเองเป็น {v}', { v: money(round2(form.total)) })}</span>
             ) : null}
