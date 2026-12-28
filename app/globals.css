@@ -397,6 +397,18 @@ a{color:inherit;text-decoration:none}
 .station-row .t2{font-size:12px;color:var(--muted);margin-top:2px}
 .station-row .t3{font-size:11.5px;color:var(--faint);margin-top:3px;display:flex;align-items:center;gap:5px}
 .station-row .t3 svg{width:12px;height:12px;stroke:currentColor;fill:none;stroke-width:2}
+/* รายการจุดแวะในหน้าวางแผนเดินทาง และแผนที่บันทึกไว้ — วางหมุด | รายละเอียด | ปุ่ม ในแถวเดียว */
+.trip-list .station-row{flex-direction:row;align-items:flex-start;gap:12px;flex-wrap:wrap}
+.trip-list .station-row .t1{white-space:normal}
+.trip-list .station-row .t3{flex-wrap:wrap}
+.trip-list .station-row .r{margin-left:auto}
+.trip-list .station-row.is-active{background:var(--accent-soft);border-radius:var(--r-sm);padding:8px;margin:-8px}
+.saved-trips{margin-bottom:14px}
+.saved-trip-detail{padding:10px 0 2px 38px}
+@media (max-width:560px){
+  .trip-list .station-row .r{flex-basis:100%;flex-direction:row!important;flex-wrap:wrap;justify-content:flex-start!important;padding-left:38px}
+  .saved-trip-detail{padding-left:0}
+}
 .station-main .chev{
   width:16px;height:16px;flex:none;margin-top:5px;stroke:var(--faint);fill:none;
   stroke-width:2;stroke-linecap:round;stroke-linejoin:round;transition:transform .18s

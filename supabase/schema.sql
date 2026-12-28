@@ -85,6 +85,23 @@ create table if not exists public.reminders (
   created_at  timestamptz not null default now()
 );
 
+-- ------------------------------------------------- แผนเส้นทางที่บันทึกไว้
+-- from_place / to_place = { name, lat, lng } · params = ค่าที่ใช้คำนวณ · plan = ผลตอนบันทึก (จุดแวะทุกจุด)
+create table if not exists public.trips (
+  id          uuid primary key default gen_random_uuid(),
+  user_id     uuid not null references auth.users (id) on delete cascade,
+  car_id      uuid references public.cars (id) on delete set null,
+  name        text not null default '',
+  from_place  jsonb not null,
+  to_place    jsonb not null,
+  params      jsonb not null default '{}'::jsonb,
+  plan        jsonb not null default '{}'::jsonb,
+  trip_date   date,
+  note        text,
+  created_at  timestamptz not null default now(),
+  updated_at  timestamptz not null default now()
+);
+
 -- ------------------------------------------------- การตั้งค่า (1 แถวต่อผู้ใช้)
 create table if not exists public.settings (
   user_id       uuid primary key references auth.users (id) on delete cascade,
@@ -105,6 +122,7 @@ create index if not exists charge_sessions_user_idx  on public.charge_sessions (
 create index if not exists charge_sessions_car_idx   on public.charge_sessions (car_id);
 create index if not exists costs_user_idx            on public.costs (user_id, date desc);
 create index if not exists reminders_user_idx        on public.reminders (user_id, due);
+create index if not exists trips_user_idx            on public.trips (user_id, created_at desc);
 
 -- =====================================================================
 -- สิทธิ์ระดับตาราง (GRANT) — คนละชั้นกับ RLS และต้องมีทั้งคู่
@@ -135,12 +153,13 @@ alter table public.cars            enable row level security;
 alter table public.charge_sessions enable row level security;
 alter table public.costs           enable row level security;
 alter table public.reminders       enable row level security;
+alter table public.trips           enable row level security;
 alter table public.settings        enable row level security;
 
 do $$
 declare t text;
 begin
-  foreach t in array array['cars', 'charge_sessions', 'costs', 'reminders'] loop
+  foreach t in array array['cars', 'charge_sessions', 'costs', 'reminders', 'trips'] loop
     execute format('drop policy if exists %I on public.%I', t || '_select_own', t);
     execute format('drop policy if exists %I on public.%I', t || '_insert_own', t);
     execute format('drop policy if exists %I on public.%I', t || '_update_own', t);

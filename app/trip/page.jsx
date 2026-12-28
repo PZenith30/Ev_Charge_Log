@@ -14,7 +14,9 @@ import { cumulative } from '@/lib/geo';
 import { batteryHealth } from '@/lib/battery';
 import { StatusPill, AppCheckButton } from '@/components/StationBits';
 import { SPEED_PROFILES, TRIP_DEFAULTS, historyConsumption, historyDcPrice, planTrip } from '@/lib/trip';
-import { fmt, fmt0, fmt1, isNum, money0 } from '@/lib/format';
+import { fmt, fmt0, fmt1, isNum, money0, uuid } from '@/lib/format';
+import { deleteTripRow, fetchTrips, upsertTrip } from '@/lib/db';
+import { SaveTripModal, SavedTripList } from '@/components/SavedTrips';
 
 const SAVE_KEY = 'evlog.trip.v1';
 
@@ -88,7 +90,7 @@ function PlaceInput({ label, value, onPick, onLocate, t }) {
 }
 
 export default function TripPage() {
-  const { sessions, activeCar, settings, toast, t } = useStore();
+  const { sessions, activeCar, settings, user, toast, t } = useStore();
 
   // ---------- ค่าจากประวัติของรถคันนี้ ----------
   const health = useMemo(() => batteryHealth(sessions, Number(activeCar?.batt) || 0), [sessions, activeCar]);
@@ -188,12 +190,12 @@ export default function TripPage() {
     return { ...q, town: towns[`${q.lat.toFixed(2)},${q.lng.toFixed(2)}`] || null };
   };
 
-  async function calc() {
-    if (!from || !to) return toast('เลือกต้นทางและปลายทางจากรายการก่อน', true);
+  async function calc(a = from, b = to) {
+    if (!a || !b) return toast('เลือกต้นทางและปลายทางจากรายการก่อน', true);
     setBusy(true);
     setError('');
     try {
-      const res = await fetch(`/api/trip?from=${ll(from)}&to=${ll(to)}`);
+      const res = await fetch(`/api/trip?from=${ll(a)}&to=${ll(b)}`);
       const data = await res.json().catch(() => ({}));
       if (!res.ok) throw new Error(data.error || `คำนวณเส้นทางไม่สำเร็จ (HTTP ${res.status})`);
       setRoute(data);
@@ -226,8 +228,125 @@ export default function TripPage() {
     .sort((a, b) => (b.dcPoints || 0) - (a.dcPoints || 0) || (b.maxPowerKW || 0) - (a.maxPowerKW || 0))
     .slice(0, 3);
 
+  // ---------- แผนที่บันทึกไว้ ----------
+  const [trips, setTrips] = useState([]);
+  const [tripsLoading, setTripsLoading] = useState(true);
+  const [tripsError, setTripsError] = useState('');
+  const [loadedTrip, setLoadedTrip] = useState(null);   // แผนที่เปิดมาคำนวณใหม่ (ไว้บันทึกทับ)
+  const [saveOpen, setSaveOpen] = useState(false);
+  const userId = user?.id || null;
+
+  useEffect(() => {
+    if (!userId) return;
+    let alive = true;
+    setTripsLoading(true);
+    fetchTrips()
+      .then((list) => { if (alive) { setTrips(list); setTripsError(''); } })
+      .catch((e) => { if (alive) setTripsError(e.message); })
+      .finally(() => { if (alive) setTripsLoading(false); });
+    return () => { alive = false; };
+  }, [userId]);
+
+  /** ภาพ ณ ตอนบันทึก — เก็บเฉพาะที่ต้องใช้แสดงผล ไม่เก็บสถานีทั้งเส้นทาง */
+  function snapshot() {
+    return {
+      distanceKm: route.distanceKm,
+      durationSec: route.durationSec,
+      batt, cons, price,
+      startSoc: Number(p.startSoc) || 100,
+      ok: plan.ok,
+      arriveSoc: plan.arriveSoc,
+      chargeMinutes: plan.chargeMinutes,
+      chargeKwh: plan.chargeKwh,
+      chargeCost: plan.chargeCost,
+      tripKwh: plan.tripKwh,
+      mapsTrip,
+      stops: plan.stops.map((s) => {
+        const st = s.station;
+        const gi = st.virtual ? ghostInfo(s) : null;
+        return {
+          km: s.km, legKm: s.legKm, arriveSoc: s.arriveSoc, departSoc: s.departSoc,
+          minutes: s.minutes, kwh: s.kwh, cost: s.cost, power: s.power, queueMin: s.queueMin || 0,
+          virtual: !!st.virtual,
+          town: gi?.town || null,
+          name: st.virtual ? null : st.name,
+          operator: st.operator || null,
+          address: st.address || null,
+          lat: st.virtual ? gi?.lat ?? null : st.lat,
+          lng: st.virtual ? gi?.lng ?? null : st.lng,
+          dcPoints: st.dcPoints ?? null,
+          maxPowerKW: st.maxPowerKW ?? null,
+          status: st.status || null,
+        };
+      }),
+    };
+  }
+
+  async function saveTrip({ name, tripDate, note, asNew }) {
+    if (!userId) return toast('ต้องล็อกอินก่อนบันทึก', true);
+    const id = !asNew && loadedTrip ? loadedTrip.id : uuid();
+    const row = {
+      id, name, tripDate, note,
+      carId: activeCar?.id || null,
+      from, to,
+      params: { ...p, speed },
+      plan: snapshot(),
+    };
+    try {
+      await upsertTrip(row, userId);
+      const saved = { ...row, createdAt: loadedTrip && !asNew ? loadedTrip.createdAt : new Date().toISOString() };
+      setTrips((list) => [saved, ...list.filter((x) => x.id !== id)]);
+      setLoadedTrip(saved);
+      setTripsError('');
+      setSaveOpen(false);
+      toast('บันทึกแผนเส้นทางแล้ว');
+    } catch (e) {
+      toast(e.message, true);
+    }
+  }
+
+  async function removeTrip(tr) {
+    try {
+      await deleteTripRow(tr.id);
+      setTrips((list) => list.filter((x) => x.id !== tr.id));
+      if (loadedTrip?.id === tr.id) setLoadedTrip(null);
+      toast('ลบแผนแล้ว');
+    } catch (e) {
+      toast(e.message, true);
+    }
+  }
+
+  function recalcTrip(tr) {
+    setFrom(tr.from);
+    setTo(tr.to);
+    if (tr.params) {
+      const { speed: sp, ...rest } = tr.params;
+      if (sp) setSpeed(sp);
+      setP((o) => ({ ...o, ...rest }));
+    }
+    setLoadedTrip(tr);
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+    calc(tr.from, tr.to);
+  }
+
   return (
     <>
+      <SavedTripList trips={trips} loading={tripsLoading} error={tripsError} activeId={loadedTrip?.id}
+        onRecalc={recalcTrip} onDelete={removeTrip} />
+
+      {saveOpen && route && plan ? (
+        <SaveTripModal
+          existing={loadedTrip}
+          defaults={{
+            name: loadedTrip?.name || `${from?.name || 'ต้นทาง'} → ${to?.name || 'ปลายทาง'}`,
+            tripDate: loadedTrip?.tripDate || '',
+            note: loadedTrip?.note || '',
+          }}
+          onSave={saveTrip}
+          onClose={() => setSaveOpen(false)}
+        />
+      ) : null}
+
       <div className="card">
         <div className="card-head"><h3>{t('เส้นทาง')}</h3></div>
         <div className="card-body">
@@ -236,7 +355,7 @@ export default function TripPage() {
             <PlaceInput label={t('ปลายทาง')} value={to} onPick={setTo} t={t} />
           </div>
           <div className="mt" style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
-            <button type="button" className="btn btn-primary" onClick={calc} disabled={busy || !from || !to}>
+            <button type="button" className="btn btn-primary" onClick={() => calc()} disabled={busy || !from || !to}>
               <Icon name="road" />{busy ? 'กำลังหาเส้นทางและสถานี…' : t('คำนวณเส้นทาง')}
             </button>
             {from && to ? (
@@ -341,9 +460,12 @@ export default function TripPage() {
               {mapsTrip ? (
                 <a className="btn btn-sm" href={mapsTrip} target="_blank" rel="noopener noreferrer"><Icon name="map-pin" />{t('เปิดใน Google Maps')}</a>
               ) : null}
+              <button type="button" className="btn btn-sm btn-primary" onClick={() => setSaveOpen(true)}>
+                <Icon name="check" />{loadedTrip ? t('บันทึกแผน') : t('บันทึกแผนนี้')}
+              </button>
             </div>
             <div className="card-body">
-              <div className="station-list">
+              <div className="station-list trip-list">
                 <div className="station-row">
                   <span className="station-pin" style={{ background: 'var(--accent)' }}>●</span>
                   <div className="body">
