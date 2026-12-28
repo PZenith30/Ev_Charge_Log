@@ -10,49 +10,10 @@
  * ข้อมูลจาก Open Charge Map ใช้สัญญาอนุญาต CC BY-SA — หน้าเว็ปต้องแสดงเครดิต
  */
 
-const OCM_ENDPOINT = 'https://api.openchargemap.io/v3/poi';
+import { normalize, num, OCM_ENDPOINT } from '@/lib/ocm';
+
 const MAX_DISTANCE_KM = 100;
 const MAX_RESULTS = 100;
-
-const num = (v) => {
-  const n = Number(v);
-  return Number.isFinite(n) ? n : null;
-};
-
-/** ย่อข้อมูลดิบของ OCM ให้เหลือเฉพาะที่หน้าเว็ปใช้จริง */
-function normalize(poi) {
-  const addr = poi?.AddressInfo || {};
-  const connections = (poi?.Connections || [])
-    .map((c) => ({
-      type: c?.ConnectionType?.Title || null,
-      current: c?.CurrentType?.Title || null,     // AC (Single-Phase) / DC ฯลฯ
-      powerKW: num(c?.PowerKW),
-      quantity: num(c?.Quantity) || 1,
-    }))
-    .filter((c) => c.type || c.powerKW);
-
-  const powers = connections.map((c) => c.powerKW).filter((p) => p !== null);
-  const currents = connections.map((c) => (c.current || '').toUpperCase());
-
-  return {
-    id: poi?.ID ?? null,
-    name: addr.Title || 'ไม่ทราบชื่อสถานี',
-    operator: poi?.OperatorInfo?.Title || null,
-    address: [addr.AddressLine1, addr.Town, addr.StateOrProvince].filter(Boolean).join(' '),
-    town: addr.Town || null,
-    lat: num(addr.Latitude),
-    lng: num(addr.Longitude),
-    distanceKm: num(addr.Distance),
-    connections,
-    maxPowerKW: powers.length ? Math.max(...powers) : null,
-    pointCount: connections.reduce((a, c) => a + (c.quantity || 1), 0),
-    hasDC: currents.some((c) => c.startsWith('DC')),
-    hasAC: currents.some((c) => c.startsWith('AC')),
-    usageCost: poi?.UsageCost || null,
-    status: poi?.StatusType?.Title || null,
-    ocmUrl: poi?.ID ? `https://openchargemap.org/site/poi/details/${poi.ID}` : null,
-  };
-}
 
 export async function GET(request) {
   const sp = new URL(request.url).searchParams;

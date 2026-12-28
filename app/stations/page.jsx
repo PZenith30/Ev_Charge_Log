@@ -12,6 +12,7 @@ import { useRouter } from 'next/navigation';
 import { useStore } from '@/components/store';
 import { EmptyState, Field, Stat, useDismiss } from '@/components/ui';
 import Icon from '@/components/Icon';
+import { AppCheckButton, StatusPill } from '@/components/StationBits';
 import {
   CITY_PRESETS, RADIUS_OPTIONS, accuracyText, connectorSummary, fetchStations, geocode,
   isCoarse, locateBest, mapsLink, matchStation, movedFar, readLastLocation, saveLastLocation,
@@ -376,6 +377,7 @@ export default function StationsPage() {
                       {[s.operator, s.address].filter(Boolean).join(' · ') || 'ไม่มีรายละเอียดที่อยู่'}
                     </div>
                     <div className="t3">
+                      <StatusPill station={s} />
                       {s.hasDC ? <span className="pill pill-DC">DC</span> : null}
                       {s.hasAC ? <span className="pill pill-AC">AC</span> : null}
                       {s.maxPowerKW ? <span>สูงสุด {fmt1(s.maxPowerKW)} kW</span> : null}
@@ -388,6 +390,7 @@ export default function StationsPage() {
                   </div>
                   <div className="r" style={{ display: 'flex', flexDirection: 'column', gap: 6, alignItems: 'flex-end' }}>
                     <div className="a">{s.distanceKm !== null ? `${fmt(s.distanceKm, 1)} km` : '—'}</div>
+                    <AppCheckButton station={s} t={t} />
                     <a className="btn btn-sm" href={mapsLink(s)} target="_blank" rel="noopener noreferrer">
                       <Icon name="map-pin" />{t('แผนที่')}
                     </a>
